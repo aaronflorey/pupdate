@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/aaronflorey/pupdate/internal/userenv"
 )
 
 func executeInitManage(t *testing.T, args ...string) (string, string, error) {
@@ -34,7 +36,8 @@ func TestInitInstallPreviewDoesNotChangeTarget(t *testing.T) {
 	if err != nil || stderr != "" {
 		t.Fatalf("preview failed: stderr=%q err=%v", stderr, err)
 	}
-	if !strings.Contains(stdout, "target: "+target) || !strings.Contains(stdout, "operation: install") || !strings.Contains(stdout, "apply: false") {
+	expectedTarget := filepath.Join(userenv.ResolveDirectory(dir), ".bashrc")
+	if !strings.Contains(stdout, "target: "+expectedTarget) || !strings.Contains(stdout, "operation: install") || !strings.Contains(stdout, "apply: false") {
 		t.Fatalf("unexpected preview: %q", stdout)
 	}
 	raw, err := os.ReadFile(target)
@@ -211,7 +214,7 @@ func TestDefaultManagedHookTargets(t *testing.T) {
 	t.Setenv("ZDOTDIR", filepath.Join(home, "zdot"))
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "xdg"))
 	tests := map[string]string{
-		"bash": filepath.Join(home, ".bashrc"),
+		"bash": filepath.Join(userenv.ResolveDirectory(home), ".bashrc"),
 		"zsh":  filepath.Join(home, "zdot", ".zshrc"),
 		"fish": filepath.Join(home, "xdg", "fish", "config.fish"),
 	}

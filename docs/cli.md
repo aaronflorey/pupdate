@@ -175,8 +175,9 @@ pupdate hook [flags]
 | `--lock-file` | string | `""` | Accepted only for compatibility with older child invocations; contents are ignored. |
 
 The async parent only launches a child. The child acquires the same nonblocking
-repository advisory lock as manual `run` and `reset`. Manual contention exits
-1; hook contention is a successful skip and is silent with `--quiet`.
+repository advisory lock as manual `run` and `reset`, stored as a SHA-1-named
+file under `~/.local/state/pupdate`. Manual contention exits 1; hook contention
+is a successful skip and is silent with `--quiet`.
 
 ## `pupdate config`
 

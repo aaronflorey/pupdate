@@ -74,7 +74,7 @@ func collectStatusSnapshot(ctx context.Context, deps dependencies) (statusSnapsh
 		RunOptions:      resolveRunOptions(nil, preflight.ResolvedConfig, false, false),
 	}
 
-	hookLockPath, hookLockStatus, err := currentBackgroundHookStatus(".")
+	hookLockPath, hookLockStatus, err := currentBackgroundHookStatus(workingDirectory, deps.Environment)
 	if err != nil {
 		return statusSnapshot{}, err
 	}

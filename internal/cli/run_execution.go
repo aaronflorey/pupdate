@@ -36,7 +36,7 @@ func executeRun(cmd *cobra.Command, quietFlag bool, allowScriptsFlag bool, dryRu
 		return nil
 	}
 
-	lock, acquired, err := repolock.Acquire(workingDir)
+	lock, acquired, err := repolock.Acquire(workingDir, deps.Environment)
 	if err != nil {
 		return err
 	}

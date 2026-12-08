@@ -63,8 +63,9 @@ func TestLaunchBackgroundHookOnlyLaunchesChild(t *testing.T) {
 	if executable != "/fake/bin/pupdate" || !slices.Equal(args, []string{"hook", "--quiet", "--child"}) {
 		t.Fatalf("unexpected child launch: executable=%q args=%#v", executable, args)
 	}
-	if _, err := os.Stat(filepath.Join(dir, repolock.FileName)); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("async parent must not create the repository lock, err=%v", err)
+	assertNoRepositoryLocalLock(t, dir)
+	if _, err := os.Stat(repositoryLockPathForTest(t, dir)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("async parent must not create the centralized repository lock, err=%v", err)
 	}
 }
 
@@ -83,17 +84,20 @@ func TestLaunchBackgroundHookReturnsStartFailure(t *testing.T) {
 	}
 }
 
-func TestRepositoryLockTreatsUnlockedLegacyPIDFileAsIdle(t *testing.T) {
+func TestRepositoryLockTreatsUnlockedFileContentsAsIdle(t *testing.T) {
 	dir := t.TempDir()
-	lockPath := filepath.Join(dir, repolock.FileName)
-	legacy := []byte("123\npid=999999\n")
-	if err := os.WriteFile(lockPath, legacy, 0o600); err != nil {
-		t.Fatalf("write legacy lock: %v", err)
+	lockPath := repositoryLockPathForTest(t, dir)
+	if err := os.MkdirAll(filepath.Dir(lockPath), 0o700); err != nil {
+		t.Fatalf("create lock directory: %v", err)
+	}
+	contents := []byte("123\npid=999999\n")
+	if err := os.WriteFile(lockPath, contents, 0o600); err != nil {
+		t.Fatalf("write lock contents: %v", err)
 	}
 
-	lock, acquired, err := repolock.Acquire(dir)
+	lock, acquired, err := repolock.Acquire(dir, currentEnvironment())
 	if err != nil || !acquired {
-		t.Fatalf("acquire unlocked legacy lock: acquired=%t err=%v", acquired, err)
+		t.Fatalf("acquire unlocked lock with contents: acquired=%t err=%v", acquired, err)
 	}
 	if err := lock.Release(); err != nil {
 		t.Fatalf("release lock: %v", err)
@@ -102,42 +106,44 @@ func TestRepositoryLockTreatsUnlockedLegacyPIDFileAsIdle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read persistent lock: %v", err)
 	}
-	if !bytes.Equal(raw, legacy) {
-		t.Fatalf("expected legacy contents to remain irrelevant, got %q", raw)
+	if !bytes.Equal(raw, contents) {
+		t.Fatalf("expected lock contents to remain irrelevant, got %q", raw)
 	}
-	_, status, err := currentBackgroundHookStatus(dir)
+	_, status, err := currentBackgroundHookStatus(dir, currentEnvironment())
 	if err != nil || status != "idle" {
-		t.Fatalf("expected released legacy file to be idle, status=%q err=%v", status, err)
+		t.Fatalf("expected released file to be idle, status=%q err=%v", status, err)
 	}
 }
 
 func TestRepositoryLockReportsContentionAndPersists(t *testing.T) {
 	dir := t.TempDir()
-	first, acquired, err := repolock.Acquire(dir)
+	environment := currentEnvironment()
+	first, acquired, err := repolock.Acquire(dir, environment)
 	if err != nil || !acquired {
 		t.Fatalf("acquire first lock: acquired=%t err=%v", acquired, err)
 	}
-	_, acquired, err = repolock.Acquire(dir)
+	_, acquired, err = repolock.Acquire(dir, environment)
 	if err != nil || acquired {
 		t.Fatalf("expected second acquisition to contend: acquired=%t err=%v", acquired, err)
 	}
-	_, status, err := currentBackgroundHookStatus(dir)
+	_, status, err := currentBackgroundHookStatus(dir, environment)
 	if err != nil || status != "active" {
 		t.Fatalf("expected active status, status=%q err=%v", status, err)
 	}
 	if err := first.Release(); err != nil {
 		t.Fatalf("release first lock: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, repolock.FileName)); err != nil {
+	if _, err := os.Stat(repositoryLockPathForTest(t, dir)); err != nil {
 		t.Fatalf("coordination file should remain after release: %v", err)
 	}
+	assertNoRepositoryLocalLock(t, dir)
 }
 
 func TestManualRunAndResetFailOnRepositoryLockContention(t *testing.T) {
 	dir := t.TempDir()
 	writeFixtureFiles(t, dir, "package-lock.json")
 	withChdir(t, dir)
-	lock, acquired, err := repolock.Acquire(dir)
+	lock, acquired, err := repolock.Acquire(dir, currentEnvironment())
 	if err != nil || !acquired {
 		t.Fatalf("acquire lock: acquired=%t err=%v", acquired, err)
 	}
@@ -159,7 +165,7 @@ func TestQuietHookSkipsRepositoryLockContention(t *testing.T) {
 	dir := t.TempDir()
 	writeFixtureFiles(t, dir, "package-lock.json")
 	withChdir(t, dir)
-	lock, acquired, err := repolock.Acquire(dir)
+	lock, acquired, err := repolock.Acquire(dir, currentEnvironment())
 	if err != nil || !acquired {
 		t.Fatalf("acquire lock: acquired=%t err=%v", acquired, err)
 	}
@@ -219,6 +225,32 @@ func TestHookChildReturnsConfigParseErrorWithoutUsage(t *testing.T) {
 	assertExecuteCmdShowsErrorWithoutUsage(t, cmd, "pupdate: error: failed to parse "+configPath)
 }
 
+func TestRunReturnsClearErrorWhenLockHomeCannotResolve(t *testing.T) {
+	dir := t.TempDir()
+	writeFixtureFiles(t, dir, "package-lock.json")
+	withChdir(t, dir)
+	disableInstall(t)
+
+	previousUserHomeDir := userHomeDir
+	previousCurrentUserHomeDir := currentUserHomeDir
+	t.Cleanup(func() {
+		userHomeDir = previousUserHomeDir
+		currentUserHomeDir = previousCurrentUserHomeDir
+	})
+	userHomeDir = func() (string, error) {
+		return "", errors.New("no home")
+	}
+	currentUserHomeDir = func() (string, error) {
+		return "", errors.New("no current user home")
+	}
+
+	_, _, err := executeRootCommand(t, "run", "--quiet")
+	if err == nil || !strings.Contains(err.Error(), "failed to resolve user home directory for repository lock") {
+		t.Fatalf("expected clear lock home resolution error, got %v", err)
+	}
+	assertNoRepositoryLocalLock(t, dir)
+}
+
 func TestRunAndHookOnlyCreateLockForDetectedProjects(t *testing.T) {
 	for _, args := range [][]string{{"run", "--quiet"}, {"hook", "--quiet"}, {"hook", "--quiet", "--child"}} {
 		for _, fixture := range []struct {
@@ -231,6 +263,8 @@ func TestRunAndHookOnlyCreateLockForDetectedProjects(t *testing.T) {
 			{name: "ignored", files: []string{".pupignore", "package-lock.json"}},
 			{name: "root project", files: []string{"package-lock.json"}, wantLock: true},
 			{name: "nested project", files: []string{"packages/app/package-lock.json"}, wantLock: true},
+			{name: "deep unconfigured packages project", files: []string{"packages/group/web/package-lock.json"}},
+			{name: "deep unconfigured nested project", files: []string{"nested/group/package-lock.json"}},
 		} {
 			t.Run(strings.Join(args, " ")+"/"+fixture.name, func(t *testing.T) {
 				dir := t.TempDir()
@@ -241,13 +275,15 @@ func TestRunAndHookOnlyCreateLockForDetectedProjects(t *testing.T) {
 				if err != nil || stdout != "" || stderr != "" {
 					t.Fatalf("expected silent success: stdout=%q stderr=%q err=%v", stdout, stderr, err)
 				}
-				_, err = os.Stat(repolock.Path(dir))
+				lockPath := repositoryLockPathForTest(t, dir)
+				_, err = os.Stat(lockPath)
 				if fixture.wantLock && err != nil {
-					t.Fatalf("expected project lock: %v", err)
+					t.Fatalf("expected centralized project lock: %v", err)
 				}
 				if !fixture.wantLock && !errors.Is(err, os.ErrNotExist) {
-					t.Fatalf("unexpected lock in folder without projects: %v", err)
+					t.Fatalf("unexpected centralized lock in folder without projects: %v", err)
 				}
+				assertNoRepositoryLocalLock(t, dir)
 			})
 		}
 	}

@@ -131,16 +131,17 @@ pupdate status
 
 ## State files
 
-pupdate creates two local state files in your project directory:
+pupdate creates one local state file in your project directory and stores lock coordination in your user state directory:
 
 | File | Purpose |
 |------|---------|
 | `.pupdate` | JSON state file tracking lockfile hashes and last-success timestamps per ecosystem. |
-| `.pupdate.hook.lock` | Persistent advisory-lock coordination file shared by manual runs, hook workers, and resets. Its presence alone does not mean a run is active. |
+| `~/.local/state/pupdate/<sha1>` | Persistent advisory-lock coordination file shared by manual runs, hook workers, and resets for one working directory. Its presence alone does not mean a run is active. |
 
-Add both to your project's `.gitignore`:
+Add `.pupdate` to your project's `.gitignore`:
 
 ```
 .pupdate
-.pupdate.hook.lock
 ```
+
+Centralized lock files do not need ignore rules because they live outside the repository. Legacy `.pupdate.hook.lock` files are no longer used and can be removed manually once no older pupdate process is running.

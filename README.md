@@ -109,13 +109,17 @@ errors, so asynchronous updates do not overwrite the live shell prompt.
 By default, `pupdate init` generates hooks that run `hook --quiet --async`
 in the background using the current executable path. The detached worker,
 manual runs, and resets use the same nonblocking repository advisory lock.
-Runs and hook workers create `.pupdate.hook.lock` only after detecting a supported
-project; empty and excluded folders do not get a lock file. Once created, it
-remains in place; lock ownership, not file contents or age,
+The lock is stored outside the repository as a hash-named file in
+`~/.local/state/pupdate`. Runs and hook workers create it only after detecting
+a supported project; empty and excluded folders do not get a lock file. Once
+created, it remains in place; lock ownership, not file contents or age,
 determines whether work is active.
 
-Both `.pupdate` and `.pupdate.hook.lock` are generated local-machine state files.
-Add them to your application repository's ignore file and do not commit them.
+`.pupdate` is a generated local-machine state file. Add it to your application
+repository's ignore file and do not commit it. Lock files live outside the
+repository, so they do not need ignore rules. Legacy `.pupdate.hook.lock` files
+are no longer used and can be removed manually once no older pupdate process is
+running.
 
 ## What It Does
 
@@ -341,7 +345,7 @@ from shell history or logs.
 - `.pupignore` short-circuits the full run for a repository before detection and state checks.
 - `root_directories` can restrict runs to top-level project directories under specific roots.
 - Hook-driven runs default to non-blocking async execution and avoid launching from `$HOME`.
-- Manual runs, hook workers, and resets are serialized with a repository advisory lock held through process-tree termination and state persistence.
+- Manual runs, hook workers, and resets are serialized with a user-scoped repository advisory lock under `~/.local/state/pupdate`, held through process-tree termination and state persistence.
 - Git submodule status failures are surfaced as stderr errors without crashing the command.
 
 ## Development

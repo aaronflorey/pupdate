@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/aaronflorey/pupdate/internal/repolock"
+	"github.com/aaronflorey/pupdate/internal/userenv"
 	"github.com/spf13/cobra"
 )
 
@@ -55,9 +56,12 @@ func launchBackgroundHook(cmd *cobra.Command, quiet bool, deps dependencies) err
 	return nil
 }
 
-func currentBackgroundHookStatus(root string) (string, string, error) {
-	lockPath := repolock.Path(root)
-	active, err := repolock.Active(root)
+func currentBackgroundHookStatus(root string, environment userenv.Environment) (string, string, error) {
+	lockPath, err := repolock.Path(root, environment)
+	if err != nil {
+		return "", "", err
+	}
+	active, err := repolock.Active(root, environment)
 	if err != nil {
 		return lockPath, "", err
 	}
