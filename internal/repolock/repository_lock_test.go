@@ -43,7 +43,13 @@ func TestPathUsesSHA1OfNormalizedWorkingDirectoryInUserState(t *testing.T) {
 		t.Fatalf("expected lowercase hexadecimal SHA-1 lock name, got %q", filepath.Base(path))
 	}
 
-	unnormalized := project + string(filepath.Separator) + "." + string(filepath.Separator) + "nested" + string(filepath.Separator) + ".."
+	linkParent := t.TempDir()
+	linkPath := filepath.Join(linkParent, "project-link")
+	if err := os.Symlink(project, linkPath); err != nil {
+		t.Fatalf("create project symlink: %v", err)
+	}
+
+	unnormalized := linkPath + string(filepath.Separator) + "." + string(filepath.Separator) + "nested" + string(filepath.Separator) + ".."
 	unnormalizedPath, err := Path(unnormalized, environment)
 	if err != nil {
 		t.Fatalf("resolve unnormalized lock path: %v", err)
@@ -52,11 +58,6 @@ func TestPathUsesSHA1OfNormalizedWorkingDirectoryInUserState(t *testing.T) {
 		t.Fatalf("expected normalized paths to share a lock, got %q and %q", path, unnormalizedPath)
 	}
 
-	linkParent := t.TempDir()
-	linkPath := filepath.Join(linkParent, "project-link")
-	if err := os.Symlink(project, linkPath); err != nil {
-		t.Fatalf("create project symlink: %v", err)
-	}
 	linkedLockPath, err := Path(linkPath, environment)
 	if err != nil {
 		t.Fatalf("resolve symlinked lock path: %v", err)

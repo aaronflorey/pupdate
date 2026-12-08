@@ -55,6 +55,7 @@ func normalizeWorkingDirectory(root string) (string, error) {
 		}
 		root = absolute
 	}
+	root = filepath.Clean(root)
 	return userenv.ResolveDirectory(root), nil
 }
 
