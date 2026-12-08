@@ -27,11 +27,12 @@ func newResetCmd() *cobra.Command {
 }
 
 func executeReset(cmd *cobra.Command) (returnErr error) {
+	deps := dependenciesFor(cmd)
 	dir, err := os.Getwd()
 	if err != nil {
 		return fmt.Errorf("failed to resolve working directory: %w", err)
 	}
-	lock, acquired, err := repolock.Acquire(dir)
+	lock, acquired, err := repolock.Acquire(dir, deps.Environment)
 	if err != nil {
 		return err
 	}

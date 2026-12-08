@@ -207,14 +207,15 @@ PUPDATE_SKIP_INSTALL=1 pupdate run
 - **Validation:** If the state file is invalid JSON, it is treated as empty with a warning: `state file is invalid; treating as empty`. If the schema version does not match, it is treated as empty with a warning about the version mismatch.
 - **Atomic writes:** State is saved via a temp file + atomic rename, with a parent directory `fsync` on Unix (`internal/state/store.go`).
 
-## Background hook lock: `.pupdate.hook.lock`
+## Background hook lock: `~/.local/state/pupdate/<sha1>`
 
-- **Location:** `.pupdate.hook.lock` in the current working directory.
-- **Creation:** Runs and hook workers create it only when project detection finds an item. Empty and excluded folders are skipped before locking. Explicit `reset` operations also acquire the lock.
-- **Format:** Persistent coordination file. Legacy PID or timestamp contents are ignored.
-- **Purpose:** Serializes manual runs, hook workers, and resets in the same repository.
+- **Location:** `$HOME/.local/state/pupdate/`, with each lock named by the lowercase hexadecimal SHA-1 of the normalized absolute working-directory path.
+- **Creation:** Runs and hook workers create the lock only when project detection finds an item. Empty and excluded folders are skipped before locking. Explicit `reset` operations also acquire the lock. The parent directory is created with private permissions.
+- **Format:** Persistent coordination file. File contents are ignored.
+- **Purpose:** Serializes manual runs, hook workers, and resets in the same repository for the same OS user without writing lock files into the repository.
 - **Activity:** On Linux and macOS, activity is determined by a nonblocking OS advisory lock held for the complete mutating operation. The file remains after release.
 - **Contention:** Manual `run` and `reset` return exit 1. Hook workers skip successfully; quiet hooks remain silent.
+- **Legacy files:** `.pupdate.hook.lock` in a repository is no longer used. It can be removed manually once no older pupdate process is running.
 
 ## Validation and failure modes
 

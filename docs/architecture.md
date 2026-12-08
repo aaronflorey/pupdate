@@ -86,7 +86,7 @@ pupdate run
   │
   ├─ resolveRunOptions()              → merge config defaults + flags
   ├─ return if excluded or no projects detected
-  ├─ repolock.Acquire()              → nonblocking advisory lock
+  ├─ repolock.Acquire()              → nonblocking centralized advisory lock
   ├─ collectStatePreflight()
   │    ├─ Store.Load()                → current state (or empty)
   │    └─ freshness.EvaluateContext() → []EcosystemDecision
@@ -100,7 +100,7 @@ pupdate run
   │         └─ record outcome
   │
   ├─ saveRunOutcomes()                → save successes before aggregate failure
-  └─ release repository lock
+  └─ release centralized repository lock
 ```
 
 ## Background hook flow (async mode)
@@ -120,7 +120,7 @@ shell cd → hook snippet → pupdate hook --quiet --async
     │    ├─ config/exclusions/detection → return if excluded or no projects
     │    ├─ repolock.Acquire()         → same lock as run/reset
     │    └─ load state, evaluate freshness, install, save while locked
-    └─ release lock; coordination file remains
+    └─ release lock; centralized coordination file remains
 ```
 
 ## Design constraints
@@ -130,6 +130,6 @@ shell cd → hook snippet → pupdate hook --quiet --async
 - **PATH-based binary resolution:** Manager binaries are resolved via `exec.LookPath` from the current process `PATH`, ensuring compatibility with `nvm`, `asdf`, and `mise`.
 - **Safe defaults:** Composer plugins and scripts are disabled, other lifecycle scripts are disabled where supported, Python managers require opt-in, Yarn Modern is blocked, and frozen/locked modes are used where supported.
 - **Process trees:** On Linux and macOS, every manager runs in its own process group; timeout or cancellation kills descendants before the repository lock is released.
-- **Persistent coordination:** Manual runs, hook workers, and resets use the same advisory lock. File age and legacy PID contents do not indicate activity.
+- **Persistent coordination:** Manual runs, hook workers, and resets use the same user-scoped advisory lock under `~/.local/state/pupdate`, keyed by the SHA-1 of the normalized absolute working-directory path. File age and contents do not indicate activity.
 - **Atomic state writes:** State is saved via temp file + rename + parent directory fsync to prevent corruption.
 - **No daemon:** pupdate does not run as a background service. The async hook forks a short-lived process per `cd`.

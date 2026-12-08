@@ -148,11 +148,13 @@ Move `root_directories`, `quiet`, and `allow_scripts` to user config.
 
 **Symptom:** Manual `run` or `reset` exits with `another pupdate operation is already active`, or a hook skips.
 
-**Cause:** Another process currently holds the OS advisory lock on `.pupdate.hook.lock`.
+**Cause:** Another process for the same OS user currently holds the OS advisory lock for that working directory. Run `pupdate status` to see the centralized lock path under `~/.local/state/pupdate`.
 
 **Fix:** Wait for that operation or terminate the owning process deliberately.
-The file is persistent and unlocked legacy PID contents are treated as idle;
-removing it is neither necessary nor a reliable way to bypass an active lock.
+The file is persistent and its contents are treated as irrelevant; removing it is
+neither necessary nor a reliable way to bypass an active lock. A legacy
+repository-local `.pupdate.hook.lock` does not affect current versions and can be
+removed manually once no older pupdate process is running.
 
 ### Persistent hook install reports invalid markers
 

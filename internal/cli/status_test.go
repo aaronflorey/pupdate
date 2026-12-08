@@ -404,7 +404,7 @@ func TestWriteStatusSnapshotQuotesRepositoryControlCharacters(t *testing.T) {
 		preflightResult: preflightResult{WorkingDirectory: "repo\x1b[31m"},
 		RunStatus:       "ready",
 		RunReason:       "needs\nupdate",
-		HookLockPath:    ".pupdate.hook.lock",
+		HookLockPath:    filepath.Join(string(filepath.Separator), "home", ".local", "state", "pupdate", "0123456789abcdef0123456789abcdef01234567"),
 		HookLockStatus:  "idle",
 		Targets: []statusTarget{{
 			Name:            "node\nforged",
@@ -432,7 +432,7 @@ func TestWriteStatusSnapshotQuotesRepositoryControlCharacters(t *testing.T) {
 func TestStatusShowsActiveBackgroundHookLock(t *testing.T) {
 	dir := t.TempDir()
 	withChdir(t, dir)
-	lock, acquired, err := repolock.Acquire(dir)
+	lock, acquired, err := repolock.Acquire(dir, currentEnvironment())
 	if err != nil || !acquired {
 		t.Fatalf("acquire repository lock: acquired=%t err=%v", acquired, err)
 	}
@@ -453,8 +453,8 @@ func TestStatusShowsActiveBackgroundHookLock(t *testing.T) {
 	if !strings.Contains(out, "background_hook_lock_status: active") {
 		t.Fatalf("expected active background hook status, got %q", out)
 	}
-	if !strings.Contains(out, "background_hook_lock_path: "+filepath.Join(".", repolock.FileName)) {
-		t.Fatalf("expected background hook lock path, got %q", out)
+	if !strings.Contains(out, "background_hook_lock_path: "+repositoryLockPathForTest(t, dir)) {
+		t.Fatalf("expected centralized background hook lock path, got %q", out)
 	}
 	if !strings.Contains(out, "run_guidance: wait for the current background hook run to finish before expecting another async hook run") {
 		t.Fatalf("expected active-hook guidance, got %q", out)

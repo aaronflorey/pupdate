@@ -32,10 +32,10 @@
 - Keep successful `--quiet` hooks fully silent, concise on stderr when failures occur, and async by default. Preserve bash, zsh, and fish snippet behavior.
 - Keep existing safe install defaults: frozen/locked modes, Composer plugins and scripts disabled, other lifecycle scripts disabled where supported, and Python installs gated by `--allow-scripts`.
 - Yarn support is limited to Classic 1.x; Yarn Modern detections must remain visible but blocked.
-- Serialize `run`, hook workers, and `reset` with the advisory lock held through state mutation. `.pupdate.hook.lock` is persistent coordination state; never infer activity from its contents or age.
+- Serialize `run`, hook workers, and `reset` with the advisory lock held through state mutation. Locks are persistent hash-named files in `$HOME/.local/state/pupdate`; never infer activity from their contents or age, and never delete one while it may be held.
 - Treat `.pupdate.yaml` as traversal-only project config. It may add `workspace_globs` and `folder_blacklist`, but user config exclusively owns roots, quiet mode, and script policy.
 - Do not broaden traversal casually; scan depth, `workspace_globs`, `.gitignore`, `folder_blacklist`, and the repo-wide `.pupignore` serve distinct behavior.
-- `.pupdate` and `.pupdate.hook.lock` are generated per-repository machine state. Never commit or use them as fixtures outside temporary test directories.
+- `.pupdate` is generated per-repository machine state. Never commit or use it as a fixture outside temporary test directories. Centralized lock files live in user state, not the repository; legacy `.pupdate.hook.lock` files must not control behavior.
 - Use `t.TempDir()` for filesystem tests and shared command helpers from `internal/cli/test_env_test.go` where applicable.
 - Update `README.md` and relevant docs when flags, shell setup, output, supported managers, or config behavior changes.
 

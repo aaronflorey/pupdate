@@ -195,15 +195,16 @@ func TestCLIIntegrationHookAsyncOnlyLaunchesChild(t *testing.T) {
 	if strings.Join(startedArgs, " ") != "hook --quiet --child" {
 		t.Fatalf("unexpected detached child args: %#v", startedArgs)
 	}
-	if _, statErr := os.Stat(filepath.Join(dir, repolock.FileName)); !errors.Is(statErr, os.ErrNotExist) {
-		t.Fatalf("async parent must not create a lock file, err=%v", statErr)
+	assertNoRepositoryLocalLock(t, dir)
+	if _, statErr := os.Stat(repositoryLockPathForTest(t, dir)); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("async parent must not create a centralized lock file, err=%v", statErr)
 	}
 }
 
 func TestCLIIntegrationHookAsyncLaunchesEvenWhenWorkerLockIsActive(t *testing.T) {
 	dir := t.TempDir()
 	withChdir(t, dir)
-	lock, acquired, err := repolock.Acquire(dir)
+	lock, acquired, err := repolock.Acquire(dir, currentEnvironment())
 	if err != nil || !acquired {
 		t.Fatalf("acquire worker lock: acquired=%t err=%v", acquired, err)
 	}
@@ -236,7 +237,7 @@ func TestCLIIntegrationHookAsyncIgnoresLegacyPIDContents(t *testing.T) {
 	dir := t.TempDir()
 	withChdir(t, dir)
 
-	lockPath := filepath.Join(dir, repolock.FileName)
+	lockPath := filepath.Join(dir, ".pupdate.hook.lock")
 	if err := os.WriteFile(lockPath, []byte("old\n"), 0o600); err != nil {
 		t.Fatalf("write lock file: %v", err)
 	}
@@ -262,15 +263,18 @@ func TestCLIIntegrationHookAsyncIgnoresLegacyPIDContents(t *testing.T) {
 	if stdout != "" || stderr != "" {
 		t.Fatalf("expected legacy-lock launch to avoid command output, stdout=%q stderr=%q", stdout, stderr)
 	}
+	if _, statErr := os.Stat(repositoryLockPathForTest(t, dir)); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("async parent must not create a centralized lock file, err=%v", statErr)
+	}
 	raw, readErr := os.ReadFile(lockPath)
 	if readErr != nil || string(raw) != "old\n" {
 		t.Fatalf("expected legacy contents to remain untouched, raw=%q err=%v", raw, readErr)
 	}
 }
 
-func TestCLIIntegrationHookChildLeavesCoordinationFileInPlace(t *testing.T) {
+func TestCLIIntegrationHookChildLeavesLegacyLockFileInPlace(t *testing.T) {
 	dir := t.TempDir()
-	lockPath := filepath.Join(dir, repolock.FileName)
+	lockPath := filepath.Join(dir, ".pupdate.hook.lock")
 	if err := os.WriteFile(lockPath, []byte("busy\n"), 0o600); err != nil {
 		t.Fatalf("write lock file: %v", err)
 	}
