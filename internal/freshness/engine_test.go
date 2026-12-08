@@ -301,7 +301,7 @@ func TestEvaluateChangedMetadataRehashesLockfile(t *testing.T) {
 	}
 }
 
-func TestEvaluateSameMetadataDifferentContentTriggersUpdate(t *testing.T) {
+func TestEvaluateSameSizeAndModTimeDifferentContentTriggersUpdate(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "bun.lock")
 	writeFile(t, dir, "bun.lock", "same")
@@ -321,6 +321,9 @@ func TestEvaluateSameMetadataDifferentContentTriggersUpdate(t *testing.T) {
 		t.Fatalf("chtimes bun.lock: %v", err)
 	}
 
+	priorMetadata := metadataForFile(info)
+	priorMetadata.ChangeTimeUnixNano--
+
 	current := state.Empty()
 	current.Ecosystems["node"] = state.EcosystemState{
 		LastSuccessAt: "2026-03-01T14:00:00Z",
@@ -328,7 +331,7 @@ func TestEvaluateSameMetadataDifferentContentTriggersUpdate(t *testing.T) {
 			"bun.lock": hashText("same"),
 		},
 		LockfileMetadata: map[string]state.LockfileMetadata{
-			"bun.lock": metadataForFile(info),
+			"bun.lock": priorMetadata,
 		},
 	}
 
@@ -340,7 +343,7 @@ func TestEvaluateSameMetadataDifferentContentTriggersUpdate(t *testing.T) {
 		t.Fatalf("Evaluate returned error: %v", err)
 	}
 	if results[0].Decision != DecisionUpdate {
-		t.Fatalf("expected DecisionUpdate when content changes without metadata drift, got %q", results[0].Decision)
+		t.Fatalf("expected DecisionUpdate when content changes without size or modification-time drift, got %q", results[0].Decision)
 	}
 }
 
